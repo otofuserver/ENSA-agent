@@ -521,7 +521,8 @@ public class EdamameAgent {
      * @param defaultConfigPath 既定設定ファイルパス
      */
     private static void printUsage(String defaultConfigPath, boolean isWindows) {
-        System.out.println("使用方法: java -jar EdamameAgent-<version>.jar [オプション] [設定ファイルパス]");
+        System.out.println("使用方法: ensaa [オプション] [設定ファイルパス]");
+        System.out.println("        java -jar EdamameAgent.jar [オプション] [設定ファイルパス]");
         System.out.println("");
         System.out.println("共通オプション:");
         System.out.println("  -c, --config <path>   設定ファイルパスを指定");
