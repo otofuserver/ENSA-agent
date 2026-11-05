@@ -20,14 +20,6 @@ NGINXログを収集し、Edamameサーバーへ送信するセキュリティ�
 # 1) パッケージをインストール
 sudo apt install ./EdamameAgent.deb
 
-# 2) 登録されたサービスを確認（初期状態: 停止・無効）
-sudo systemctl status edamame-agent
-
-# 3) 設定ファイルを編集
-sudo nano /etc/Edamame/agent/agent-config.json
-
-# 4) CLIコマンド確認
-ensaa --help
 ```
 
 ### Windows版インストール（.exe）
@@ -43,15 +35,6 @@ ensaa --help
 # 起動（手動）
 sudo systemctl start edamame-agent
 
-# 停止（手動）
-sudo systemctl stop edamame-agent
-
-# 状態確認
-sudo systemctl status edamame-agent
-
-# 設定リロード（プロセス再起動なし）
-sudo systemctl reload edamame-agent
-
 # 自動起動を有効化する場合
 sudo systemctl enable edamame-agent
 ```
@@ -66,14 +49,6 @@ ensaa --service-install --config "C:\ProgramData\Edamame\agent\agent-config.json
 # 2) サービス起動
 ensaa --service-start
 
-# 3) サービス状態確認
-ensaa --service-status
-
-# 4) 設定リロード（プロセス再起動なし）
-ensaa --reload
-
-# 5) サービス停止
-ensaa --service-stop
 ```
 
 ## 設定リンク（予定）
