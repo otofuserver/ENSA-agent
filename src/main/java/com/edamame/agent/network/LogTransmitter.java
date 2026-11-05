@@ -119,6 +119,10 @@ public class LogTransmitter {
         if (socket == null || socket.isClosed() || !socket.isConnected()) {
             return false;
         }
+        if (!authenticated) {
+            AgentLogger.info("接続の認証状態が無効です。再接続が必要です");
+            return false;
+        }
 
         // 長時間非活動の場合は切断扱い
         long inactiveTime = System.currentTimeMillis() - lastActivityTime;
@@ -585,6 +589,11 @@ public class LogTransmitter {
         } else {
             String errorMessage = readString();
             AgentLogger.warn("ハートビート送信に失敗しました。レスポンスコード: " + responseCode + ", エラー: " + errorMessage);
+            if (responseCode == RESPONSE_AUTH_FAILED) {
+                AgentLogger.warn("認証状態が失効したため再接続へ移行します");
+                handleConnectionLoss();
+                return false;
+            }
             if (isRegistrationStateError(responseCode, errorMessage)) {
                 AgentLogger.warn("セッション登録状態が無効なため再接続へ移行します");
                 handleConnectionLoss();
@@ -621,6 +630,11 @@ public class LogTransmitter {
             } else {
                 String errorMessage = readString();
                 AgentLogger.warn("ブロック要求取得に失敗しました。レスポンスコード: " + responseCode + ", エラー: " + errorMessage);
+                if (responseCode == RESPONSE_AUTH_FAILED) {
+                    AgentLogger.warn("認証状態が失効したため再接続へ移行します");
+                    handleConnectionLoss();
+                    return emptyBlockRequestsJson();
+                }
                 if (isRegistrationStateError(responseCode, errorMessage)) {
                     AgentLogger.warn("セッション登録状態が無効なため再接続へ移行します");
                     handleConnectionLoss();
@@ -685,6 +699,11 @@ public class LogTransmitter {
 
             String errorMessage = readString();
             AgentLogger.warn("ブロック結果ACK送信失敗: " + errorMessage);
+            if (responseCode == RESPONSE_AUTH_FAILED) {
+                AgentLogger.warn("認証状態が失効したため再接続へ移行します");
+                handleConnectionLoss();
+                return false;
+            }
             if (isRegistrationStateError(responseCode, errorMessage)) {
                 AgentLogger.warn("セッション登録状態が無効なため再接続へ移行します");
                 handleConnectionLoss();
