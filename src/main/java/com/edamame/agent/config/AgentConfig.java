@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.nio.file.AccessDeniedException;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Map;
@@ -88,8 +89,8 @@ public class AgentConfig {
      * @return 読み込み成功の可否
      */
     public boolean load() {
+        Path resolvedPath = Paths.get(configPath).toAbsolutePath().normalize();
         try {
-            Path resolvedPath = Paths.get(configPath).toAbsolutePath().normalize();
             AgentLogger.info("設定ファイル読み込み開始: " + resolvedPath);
 
             if (!Files.exists(resolvedPath)) {
@@ -112,6 +113,10 @@ public class AgentConfig {
             AgentLogger.info("設定ファイルの読み込みが完了しました: " + resolvedPath);
             return true;
 
+        } catch (AccessDeniedException e) {
+            AgentLogger.error("設定ファイルの読み込みに失敗しました: " + resolvedPath + " (Permission denied)");
+            logSudoHintIfNeeded(resolvedPath);
+            return false;
         } catch (Exception e) {
             AgentLogger.error("設定ファイルの読み込みに失敗しました", e);
             return false;
@@ -124,8 +129,8 @@ public class AgentConfig {
      * @return 検証成功時true
      */
     public boolean validateConfigFormat() {
+        Path resolvedPath = Paths.get(configPath).toAbsolutePath().normalize();
         try {
-            Path resolvedPath = Paths.get(configPath).toAbsolutePath().normalize();
             if (!Files.exists(resolvedPath)) {
                 AgentLogger.error("設定ファイルが見つかりません: " + resolvedPath);
                 return false;
@@ -155,9 +160,23 @@ public class AgentConfig {
 
             AgentLogger.info("設定ファイル書式チェックに成功しました: " + resolvedPath);
             return true;
+        } catch (AccessDeniedException e) {
+            AgentLogger.error("設定ファイル書式チェックに失敗しました: " + resolvedPath + " (Permission denied)");
+            logSudoHintIfNeeded(resolvedPath);
+            return false;
         } catch (Exception e) {
             AgentLogger.error("設定ファイル書式チェックに失敗しました: " + e.getMessage());
             return false;
+        }
+    }
+
+    /**
+     * Linux環境で権限不足の場合、sudo再実行の案内を出力する
+     */
+    private void logSudoHintIfNeeded(Path targetPath) {
+        String os = System.getProperty("os.name", "").toLowerCase();
+        if (!os.contains("win")) {
+            AgentLogger.error("権限不足のため " + targetPath + " を読み取れません。sudo で再実行してください。");
         }
     }
 
