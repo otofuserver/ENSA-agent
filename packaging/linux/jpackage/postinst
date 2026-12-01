@@ -5,9 +5,13 @@ CONFIG_DIR="/etc/Edamame/agent"
 CONFIG_FILE="${CONFIG_DIR}/agent-config.json"
 SERVICE_FILE="/etc/systemd/system/edamame-agent.service"
 ENSAA_WRAPPER="/usr/local/bin/ensaa"
+LOG_DIR="/var/log/Edamame/agent"
+LOG_FILE="${LOG_DIR}/edamame-agent.log"
 
 mkdir -p "${CONFIG_DIR}"
 chmod 755 "${CONFIG_DIR}"
+mkdir -p "${LOG_DIR}"
+chmod 755 "${LOG_DIR}"
 
 if [ ! -f "${CONFIG_FILE}" ]; then
   cat <<'EOF' > "${CONFIG_FILE}"
@@ -33,6 +37,7 @@ if [ ! -f "${CONFIG_FILE}" ]; then
     "collectionInterval": 10,
     "format": "combined",
     "maxBatchSize": 100,
+    "outputPath": "/var/log/Edamame/agent/edamame-agent.log",
     "debugMode": true,
     "description": "Log collection settings with server mapping"
   },
@@ -80,7 +85,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=${LAUNCHER_PATH} --config ${CONFIG_FILE}
+ExecStart=${LAUNCHER_PATH} --config ${CONFIG_FILE} --log-output ${LOG_FILE}
 ExecReload=/bin/sh -c 'touch /tmp/edamame-agent.reload'
 Restart=on-failure
 RestartSec=5

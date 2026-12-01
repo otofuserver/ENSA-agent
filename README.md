@@ -57,6 +57,7 @@ ensaa --service-start
 - `config\agent-config-windows.json`（Windows向け）
 
 ※ セキュリティのため、`edamame.apiKey` は必ず `CHANGE_ME` から実運用キーへ変更してから起動してください。
+※ 既定ログ出力先: Linux `/var/log/Edamame/agent/edamame-agent.log` / Windows `C:\ProgramData\Edamame\agent\edamame-agent.log`
 
 ## コマンド一覧（共通）
 ```bash
@@ -68,6 +69,9 @@ ensaa --help
 
 # 設定ファイルを指定して通常起動
 ensaa --config /etc/Edamame/agent/agent-config.json
+
+# ログ出力先をオプションで指定して起動
+ensaa --config /etc/Edamame/agent/agent-config.json --log-output /var/log/Edamame/agent/edamame-agent.log
 
 # 設定書式チェック + エラー診断（統合コマンド）
 ensaa -T --config /etc/Edamame/agent/agent-config.json

@@ -35,6 +35,8 @@ import java.io.DataInputStream;
  * @version 1.2.0
  */
 public class AgentConfig {
+    private static final String LOG_OUTPUT_OVERRIDE_PROPERTY = "edamame.agent.log.outputPath.override";
+
 
     // 設定ファイルパス
     private String configPath;
@@ -63,6 +65,7 @@ public class AgentConfig {
     private int logCollectionInterval = 10;       // 秒
     private String logFormat = "combined";
     private int maxBatchSize = 100;
+    private String logOutputPath = "";
 
     // iptables設定
     private boolean enableIptables = true;
@@ -228,10 +231,18 @@ public class AgentConfig {
             logCollectionInterval = loggingNode.path("collectionInterval").asInt(logCollectionInterval);
             logFormat = loggingNode.path("format").asText(logFormat);
             maxBatchSize = loggingNode.path("maxBatchSize").asInt(maxBatchSize);
+            logOutputPath = loggingNode.path("outputPath").asText(logOutputPath);
 
             // debugModeのみで統一（logLevelは廃止）
             boolean debugMode = loggingNode.path("debugMode").asBoolean(false);
             AgentLogger.setDebugEnabled(debugMode);
+
+            String overrideLogOutputPath = System.getProperty(LOG_OUTPUT_OVERRIDE_PROPERTY, "").trim();
+            if (!overrideLogOutputPath.isEmpty()) {
+                logOutputPath = overrideLogOutputPath;
+                AgentLogger.info("起動オプションでログ出力先を上書きします: " + logOutputPath);
+            }
+            AgentLogger.configureFileOutput(logOutputPath);
             
             if (debugMode) {
                 AgentLogger.debug("デバッグモードが有効になりました");
@@ -538,6 +549,7 @@ public class AgentConfig {
             "collectionInterval": 10,
             "format": "combined",
             "maxBatchSize": 100,
+            "outputPath": "/var/log/Edamame/agent/edamame-agent.log",
             "debugMode": true,
             "description": "Log collection settings with server mapping"
           },
@@ -584,6 +596,7 @@ public class AgentConfig {
             "collectionInterval": 10,
             "format": "combined",
             "maxBatchSize": 100,
+            "outputPath": "C:\\\\ProgramData\\\\Edamame\\\\agent\\\\edamame-agent.log",
             "debugMode": false,
             "description": "Log collection settings with server mapping"
           },
@@ -617,6 +630,7 @@ public class AgentConfig {
     public int getLogCollectionInterval() { return logCollectionInterval; }
     public String getLogFormat() { return logFormat; }
     public int getMaxBatchSize() { return maxBatchSize; }
+    public String getLogOutputPath() { return logOutputPath; }
     
     public boolean isEnableIptables() { return enableIptables; }
     public int getIptablesCheckInterval() { return iptablesCheckInterval; }

@@ -40,10 +40,11 @@ class AgentConfigTest {
                 ],
                 "collectionInterval": 15,
                 "format": "combined",
-                "maxBatchSize": 250
+                "maxBatchSize": 250,
+                "outputPath": "%s"
               }
             }
-            """.formatted(log1, log2));
+            """.formatted(log1, log2, tempDir.resolve("agent.log").toString().replace("\\", "\\\\")));
 
         AgentConfig config = new AgentConfig(configFile.toString());
         assertTrue(config.load());
@@ -60,6 +61,7 @@ class AgentConfigTest {
         assertEquals("main-nginx", config.getServerNameByLogPath("unknown-path.log"));
         assertEquals(15, config.getLogCollectionInterval());
         assertEquals(250, config.getMaxBatchSize());
+        assertTrue(config.getLogOutputPath().endsWith("agent.log"));
     }
 
     @Test

@@ -20,6 +20,7 @@
     "collectionInterval": 10,
     "format": "combined",
     "maxBatchSize": 100,
+    "outputPath": "/var/log/Edamame/agent/edamame-agent.log",
     "debugMode": true,
     "description": "Log collection settings with server mapping"
   },

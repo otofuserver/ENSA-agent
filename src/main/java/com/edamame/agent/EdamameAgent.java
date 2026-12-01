@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit;
  * @version build.gradle の version を参照
  */
 public class EdamameAgent {
+    private static final String LOG_OUTPUT_OVERRIDE_PROPERTY = "edamame.agent.log.outputPath.override";
 
     private static final String AGENT_VERSION = AgentVersion.get();
     private static final String LINUX_SYSTEM_CONFIG_PATH = "/etc/Edamame/agent/agent-config.json";
@@ -69,7 +70,14 @@ public class EdamameAgent {
         SERVICE_STATUS
     }
 
-    private record StartupOptions(String configPath, StartupCommand command, boolean showHelp, boolean showVersion, String errorMessage) {}
+    private record StartupOptions(
+        String configPath,
+        String logOutputPath,
+        StartupCommand command,
+        boolean showHelp,
+        boolean showVersion,
+        String errorMessage
+    ) {}
 
     /**
      * エージェントインスタンスを初期化
@@ -440,17 +448,18 @@ public class EdamameAgent {
      */
     private static StartupOptions parseStartupOptions(String[] args) {
         String configPath = null;
+        String logOutputPath = null;
         StartupCommand command = StartupCommand.START;
 
         for (int i = 0; i < args.length; i++) {
             String arg = args[i];
 
             if ("-h".equals(arg) || "--help".equals(arg)) {
-                return new StartupOptions(null, command, true, false, null);
+                return new StartupOptions(null, logOutputPath, command, true, false, null);
             }
 
             if ("-v".equals(arg) || "--version".equals(arg)) {
-                return new StartupOptions(null, command, false, true, null);
+                return new StartupOptions(null, logOutputPath, command, false, true, null);
             }
 
             if ("-T".equals(arg) || "--test".equals(arg) || "--check-config".equals(arg) || "--check-errors".equals(arg)) {
@@ -484,11 +493,11 @@ public class EdamameAgent {
 
             if ("-c".equals(arg) || "--config".equals(arg)) {
                 if (i + 1 >= args.length) {
-                    return new StartupOptions(null, command, false, false, "起動オプションエラー: " + arg + " に設定ファイルパスが指定されていません");
+                    return new StartupOptions(null, logOutputPath, command, false, false, "起動オプションエラー: " + arg + " に設定ファイルパスが指定されていません");
                 }
                 String optionValue = args[++i].trim();
                 if (optionValue.isEmpty()) {
-                    return new StartupOptions(null, command, false, false, "起動オプションエラー: " + arg + " の設定ファイルパスが空です");
+                    return new StartupOptions(null, logOutputPath, command, false, false, "起動オプションエラー: " + arg + " の設定ファイルパスが空です");
                 }
                 configPath = optionValue;
                 continue;
@@ -497,9 +506,30 @@ public class EdamameAgent {
             if (arg.startsWith("--config=")) {
                 String optionValue = arg.substring("--config=".length()).trim();
                 if (optionValue.isEmpty()) {
-                    return new StartupOptions(null, command, false, false, "起動オプションエラー: --config= の設定ファイルパスが空です");
+                    return new StartupOptions(null, logOutputPath, command, false, false, "起動オプションエラー: --config= の設定ファイルパスが空です");
                 }
                 configPath = optionValue;
+                continue;
+            }
+
+            if ("--log-output".equals(arg)) {
+                if (i + 1 >= args.length) {
+                    return new StartupOptions(null, logOutputPath, command, false, false, "起動オプションエラー: --log-output に出力先パスが指定されていません");
+                }
+                String optionValue = args[++i].trim();
+                if (optionValue.isEmpty()) {
+                    return new StartupOptions(null, logOutputPath, command, false, false, "起動オプションエラー: --log-output の出力先パスが空です");
+                }
+                logOutputPath = optionValue;
+                continue;
+            }
+
+            if (arg.startsWith("--log-output=")) {
+                String optionValue = arg.substring("--log-output=".length()).trim();
+                if (optionValue.isEmpty()) {
+                    return new StartupOptions(null, logOutputPath, command, false, false, "起動オプションエラー: --log-output= の出力先パスが空です");
+                }
+                logOutputPath = optionValue;
                 continue;
             }
 
@@ -509,10 +539,10 @@ public class EdamameAgent {
                 continue;
             }
 
-            return new StartupOptions(null, command, false, false, "起動オプションエラー: 未対応の引数です: " + arg);
+            return new StartupOptions(null, logOutputPath, command, false, false, "起動オプションエラー: 未対応の引数です: " + arg);
         }
 
-        return new StartupOptions(configPath, command, false, false, null);
+        return new StartupOptions(configPath, logOutputPath, command, false, false, null);
     }
 
     /**
@@ -527,6 +557,8 @@ public class EdamameAgent {
         System.out.println("共通オプション:");
         System.out.println("  -c, --config <path>   設定ファイルパスを指定");
         System.out.println("      --config=<path>   設定ファイルパスを指定");
+        System.out.println("      --log-output <path> ログ出力先ファイルを指定");
+        System.out.println("      --log-output=<path> ログ出力先ファイルを指定");
         System.out.println("  -T, --test            設定書式チェックとエラー診断を実行して終了");
         System.out.println("  -R, --reload          実行中エージェントへ設定リロードを要求して終了");
         System.out.println("  -v, --version         バージョンのみ表示");
@@ -767,6 +799,11 @@ public class EdamameAgent {
             printUsage(defaultConfigPath, isWindows);
             System.exit(1);
             return;
+        }
+        if (startupOptions.logOutputPath() != null && !startupOptions.logOutputPath().trim().isEmpty()) {
+            String resolvedLogOutputPath = Paths.get(startupOptions.logOutputPath()).toAbsolutePath().normalize().toString();
+            System.setProperty(LOG_OUTPUT_OVERRIDE_PROPERTY, resolvedLogOutputPath);
+            AgentLogger.configureFileOutput(resolvedLogOutputPath);
         }
         String configPath = startupOptions.configPath();
         if (configPath == null || configPath.trim().isEmpty()) {

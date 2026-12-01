@@ -20,6 +20,7 @@
     "collectionInterval": 10,
     "format": "combined",
     "maxBatchSize": 100,
+    "outputPath": "C:\\ProgramData\\Edamame\\agent\\edamame-agent.log",
     "debugMode": false,
     "description": "Log collection settings with server mapping"
   },
