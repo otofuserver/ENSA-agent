@@ -2,6 +2,19 @@
 
 このプロジェクトの主な変更はこのファイルで管理します。
 
+## [1.1.3] - 2026-12-02
+
+### Added
+- `ensaa` 起動時オプション `--log-output` / `--log-output=<path>` を追加し、ログ出力先をCLIから上書き指定できるように対応
+
+### Changed
+- ログ出力の既定値を設定ファイルテンプレートへ追加（Linux: `/var/log/Edamame/agent/edamame-agent.log` / Windows: `C:\ProgramData\Edamame\agent\edamame-agent.log`）
+- DEB インストール時にログ出力ディレクトリを作成し、systemd `ExecStart` へ `--log-output` を反映
+
+### Fixed
+- `ensaa -T` 実行時に設定ファイル権限で `Permission denied` が発生した場合、Linuxでは sudo で再実行すべき旨を明示
+- サーバー強制終了などで認証失効レスポンスを受けた際に再接続遷移しないケースを修正し、復旧後の再接続安定性を改善
+
 ## [1.1.2] - 2026-11-03
 
 ### Fixed
