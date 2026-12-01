@@ -2,6 +2,15 @@
 
 このプロジェクトの主な変更はこのファイルで管理します。
 
+## [1.1.4] - 2026-12-02
+
+### Added
+- DEB インストール時に `/etc/logrotate.d/edamame-agent` を自動配置し、`/var/log/Edamame/agent/edamame-agent.log` のローテーション定義を追加
+
+### Changed
+- ログローテート後の `postrotate` で `systemctl reload edamame-agent`（失敗時は `ensaa --reload`）を実行し、ログファイル再認識フローを追加
+- systemd の `ExecStart` から `--log-output` 指定を外し、ログ出力設定の変更を設定ファイル側で完結できるよう調整
+
 ## [1.1.3] - 2026-12-02
 
 ### Added

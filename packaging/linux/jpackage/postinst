@@ -7,6 +7,7 @@ SERVICE_FILE="/etc/systemd/system/edamame-agent.service"
 ENSAA_WRAPPER="/usr/local/bin/ensaa"
 LOG_DIR="/var/log/Edamame/agent"
 LOG_FILE="${LOG_DIR}/edamame-agent.log"
+LOGROTATE_FILE="/etc/logrotate.d/edamame-agent"
 
 mkdir -p "${CONFIG_DIR}"
 chmod 755 "${CONFIG_DIR}"
@@ -75,6 +76,26 @@ cat <<EOF > "${ENSAA_WRAPPER}"
 exec "${LAUNCHER_PATH}" "\$@"
 EOF
 chmod 755 "${ENSAA_WRAPPER}"
+
+cat <<EOF > "${LOGROTATE_FILE}"
+${LOG_FILE} {
+  daily
+  rotate 14
+  compress
+  missingok
+  notifempty
+  create 0644 root root
+  sharedscripts
+  postrotate
+    if command -v systemctl >/dev/null 2>&1; then
+      systemctl reload edamame-agent.service >/dev/null 2>&1 || ${ENSAA_WRAPPER} --reload >/dev/null 2>&1 || true
+    else
+      ${ENSAA_WRAPPER} --reload >/dev/null 2>&1 || true
+    fi
+  endscript
+}
+EOF
+chmod 644 "${LOGROTATE_FILE}"
 
 if command -v systemctl >/dev/null 2>&1; then
 
