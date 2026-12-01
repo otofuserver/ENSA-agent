@@ -28,6 +28,13 @@ public class AgentLogger {
     private static final Object OUTPUT_LOCK = new Object();
     private static PrintWriter fileWriter;
     private static String outputPath;
+    private static OutputType outputType = OutputType.BOTH;
+
+    private enum OutputType {
+        SYSLOG,
+        FILE,
+        BOTH
+    }
 
     /**
      * デバッグモードを設定
@@ -44,11 +51,29 @@ public class AgentLogger {
      * @param path 出力先ファイルパス（null/空の場合はファイル出力を無効化）
      */
     public static void configureFileOutput(String path) {
+        configureOutput("both", path);
+    }
+
+    /**
+     * ログ出力方式と出力先ファイルを設定する
+     *
+     * @param type ログ出力方式（syslog/file/both）
+     * @param path 出力先ファイルパス（typeがfile/bothの場合に使用）
+     */
+    public static void configureOutput(String type, String path) {
         synchronized (OUTPUT_LOCK) {
             closeFileWriterQuietly();
             outputPath = null;
+            outputType = parseOutputType(type);
+
+            if (outputType == OutputType.SYSLOG) {
+                log("ログ出力方式を設定しました: syslog", "INFO");
+                return;
+            }
 
             if (path == null || path.trim().isEmpty()) {
+                outputType = OutputType.SYSLOG;
+                log("ログファイル出力を有効化できません: outputPath が未設定のため syslog 出力へ切り替えます", "WARN");
                 return;
             }
 
@@ -65,11 +90,10 @@ public class AgentLogger {
                     StandardOpenOption.APPEND
                 ), true);
                 outputPath = logPath.toString();
-                log("ログファイル出力を有効化しました: " + outputPath, "INFO");
+                log("ログ出力方式を設定しました: " + type + " (file=" + outputPath + ")", "INFO");
             } catch (IOException e) {
-                outputPath = null;
-                fileWriter = null;
-                log("ログファイル出力の初期化に失敗しました: " + e.getMessage(), "WARN");
+                outputType = OutputType.SYSLOG;
+                log("ログファイル出力の初期化に失敗しました: " + e.getMessage() + "。syslog 出力へ切り替えます", "WARN");
             }
         }
     }
@@ -149,11 +173,26 @@ public class AgentLogger {
         String timestamp = now.format(TIMESTAMP_FORMATTER);
         String formatted = String.format("[%s][%s] %s", timestamp, level, message);
         synchronized (OUTPUT_LOCK) {
-            System.out.println(formatted);
+            if (outputType == OutputType.SYSLOG || outputType == OutputType.BOTH) {
+                System.out.println(formatted);
+            }
             if (fileWriter != null) {
                 fileWriter.println(formatted);
             }
         }
+    }
+
+    private static OutputType parseOutputType(String type) {
+        if (type == null) {
+            return OutputType.BOTH;
+        }
+        String normalized = type.trim().toLowerCase();
+        return switch (normalized) {
+            case "syslog" -> OutputType.SYSLOG;
+            case "file" -> OutputType.FILE;
+            case "both" -> OutputType.BOTH;
+            default -> OutputType.BOTH;
+        };
     }
 
     private static void closeFileWriterQuietly() {

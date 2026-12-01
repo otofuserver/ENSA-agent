@@ -37,6 +37,7 @@ if [ ! -f "${CONFIG_FILE}" ]; then
     "collectionInterval": 10,
     "format": "combined",
     "maxBatchSize": 100,
+    "outputType": "both",
     "outputPath": "/var/log/Edamame/agent/edamame-agent.log",
     "debugMode": true,
     "description": "Log collection settings with server mapping"

@@ -41,6 +41,7 @@ class AgentConfigTest {
                 "collectionInterval": 15,
                 "format": "combined",
                 "maxBatchSize": 250,
+                "outputType": "file",
                 "outputPath": "%s"
               }
             }
@@ -61,6 +62,7 @@ class AgentConfigTest {
         assertEquals("main-nginx", config.getServerNameByLogPath("unknown-path.log"));
         assertEquals(15, config.getLogCollectionInterval());
         assertEquals(250, config.getMaxBatchSize());
+        assertEquals("file", config.getLogOutputType());
         assertTrue(config.getLogOutputPath().endsWith("agent.log"));
     }
 
@@ -99,5 +101,29 @@ class AgentConfigTest {
         assertFalse(config.isEnableIptables());
         assertEquals(45, config.getIptablesCheckInterval());
         assertEquals("WINDOWS_FIREWALL_INBOUND", config.getIptablesChain());
+    }
+
+    @Test
+    void validateConfigFormatShouldFailWhenOutputTypeIsInvalid() throws IOException {
+        Path configFile = tempDir.resolve("invalid-output-type.json");
+        Files.writeString(configFile, """
+            {
+              "agent": {
+                "name": "agent-test"
+              },
+              "edamame": {
+                "apiKey": "CHANGE_ME"
+              },
+              "logging": {
+                "servers": [
+                  "main-nginx,/var/log/nginx/access.log"
+                ],
+                "outputType": "invalid"
+              }
+            }
+            """);
+
+        AgentConfig config = new AgentConfig(configFile.toString());
+        assertFalse(config.validateConfigFormat());
     }
 }

@@ -65,6 +65,7 @@ public class AgentConfig {
     private int logCollectionInterval = 10;       // 秒
     private String logFormat = "combined";
     private int maxBatchSize = 100;
+    private String logOutputType = "both";
     private String logOutputPath = "";
 
     // iptables設定
@@ -160,6 +161,14 @@ public class AgentConfig {
                 AgentLogger.error("設定書式エラー: logging.servers は配列で指定してください");
                 return false;
             }
+            JsonNode outputTypeNode = root.path("logging").path("outputType");
+            if (!outputTypeNode.isMissingNode()) {
+                String outputTypeValue = outputTypeNode.asText("").trim().toLowerCase();
+                if (!isValidLogOutputType(outputTypeValue)) {
+                    AgentLogger.error("設定書式エラー: logging.outputType は syslog / file / both のいずれかを指定してください");
+                    return false;
+                }
+            }
 
             AgentLogger.info("設定ファイル書式チェックに成功しました: " + resolvedPath);
             return true;
@@ -231,6 +240,11 @@ public class AgentConfig {
             logCollectionInterval = loggingNode.path("collectionInterval").asInt(logCollectionInterval);
             logFormat = loggingNode.path("format").asText(logFormat);
             maxBatchSize = loggingNode.path("maxBatchSize").asInt(maxBatchSize);
+            logOutputType = loggingNode.path("outputType").asText(logOutputType).trim().toLowerCase();
+            if (!isValidLogOutputType(logOutputType)) {
+                AgentLogger.warn("logging.outputType が不正なため both を使用します: " + logOutputType);
+                logOutputType = "both";
+            }
             logOutputPath = loggingNode.path("outputPath").asText(logOutputPath);
 
             // debugModeのみで統一（logLevelは廃止）
@@ -242,7 +256,10 @@ public class AgentConfig {
                 logOutputPath = overrideLogOutputPath;
                 AgentLogger.info("起動オプションでログ出力先を上書きします: " + logOutputPath);
             }
-            AgentLogger.configureFileOutput(logOutputPath);
+            if ("syslog".equals(logOutputType) && !logOutputPath.isBlank()) {
+                AgentLogger.info("logging.outputType=syslog のため outputPath は使用しません");
+            }
+            AgentLogger.configureOutput(logOutputType, logOutputPath);
             
             if (debugMode) {
                 AgentLogger.debug("デバッグモードが有効になりました");
@@ -549,6 +566,7 @@ public class AgentConfig {
             "collectionInterval": 10,
             "format": "combined",
             "maxBatchSize": 100,
+            "outputType": "both",
             "outputPath": "/var/log/Edamame/agent/edamame-agent.log",
             "debugMode": true,
             "description": "Log collection settings with server mapping"
@@ -596,6 +614,7 @@ public class AgentConfig {
             "collectionInterval": 10,
             "format": "combined",
             "maxBatchSize": 100,
+            "outputType": "both",
             "outputPath": "C:\\\\ProgramData\\\\Edamame\\\\agent\\\\edamame-agent.log",
             "debugMode": false,
             "description": "Log collection settings with server mapping"
@@ -630,6 +649,7 @@ public class AgentConfig {
     public int getLogCollectionInterval() { return logCollectionInterval; }
     public String getLogFormat() { return logFormat; }
     public int getMaxBatchSize() { return maxBatchSize; }
+    public String getLogOutputType() { return logOutputType; }
     public String getLogOutputPath() { return logOutputPath; }
     
     public boolean isEnableIptables() { return enableIptables; }
@@ -663,6 +683,10 @@ public class AgentConfig {
         // 設定から見つからない場合はデフォルトサーバー名を返す
         AgentLogger.info("ログパス " + logPath + " にはデフォルトサーバー名を使用: " + defaultServerName);
         return defaultServerName;
+    }
+
+    private boolean isValidLogOutputType(String outputTypeValue) {
+        return "syslog".equals(outputTypeValue) || "file".equals(outputTypeValue) || "both".equals(outputTypeValue);
     }
 
 }

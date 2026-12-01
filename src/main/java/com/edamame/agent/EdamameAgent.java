@@ -557,8 +557,8 @@ public class EdamameAgent {
         System.out.println("共通オプション:");
         System.out.println("  -c, --config <path>   設定ファイルパスを指定");
         System.out.println("      --config=<path>   設定ファイルパスを指定");
-        System.out.println("      --log-output <path> ログ出力先ファイルを指定");
-        System.out.println("      --log-output=<path> ログ出力先ファイルを指定");
+        System.out.println("      --log-output <path> ログ出力先ファイルを指定（logging.outputType=file/both時に有効）");
+        System.out.println("      --log-output=<path> ログ出力先ファイルを指定（logging.outputType=file/both時に有効）");
         System.out.println("  -T, --test            設定書式チェックとエラー診断を実行して終了");
         System.out.println("  -R, --reload          実行中エージェントへ設定リロードを要求して終了");
         System.out.println("  -v, --version         バージョンのみ表示");
