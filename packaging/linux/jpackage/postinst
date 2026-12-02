@@ -80,7 +80,8 @@ exec "${LAUNCHER_PATH}" "\$@"
 EOF
 chmod 755 "${ENSAA_WRAPPER}"
 
-cat <<EOF > "${LOGROTATE_FILE}"
+if [ ! -f "${LOGROTATE_FILE}" ]; then
+  cat <<EOF > "${LOGROTATE_FILE}"
 ${LOG_FILE} {
   daily
   rotate 14
@@ -98,6 +99,7 @@ ${LOG_FILE} {
   endscript
 }
 EOF
+fi
 chmod 644 "${LOGROTATE_FILE}"
 
 if command -v systemctl >/dev/null 2>&1; then

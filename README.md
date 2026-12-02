@@ -118,6 +118,7 @@ sudo systemctl stop edamame-agent
 
 ### Linuxログローテーション
 - `.deb` インストール時に `/etc/logrotate.d/edamame-agent` を自動配置します。
+- バージョンアップ時も、定義ファイルが欠落している場合は自動で再作成します。
 - 対象ログ: `/var/log/Edamame/agent/edamame-agent.log`
 - ローテート後は `postrotate` で `systemctl reload edamame-agent`（非systemd環境では `ensaa --reload`）を実行し、エージェントに新しいログファイルを再認識させます。
 
