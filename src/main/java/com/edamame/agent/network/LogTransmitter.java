@@ -260,11 +260,15 @@ public class LogTransmitter {
                 } else {
                     batchLogs.forEach(logQueue::offer);
                     AgentLogger.warn("再接続キュー送信に失敗しました。残キュー " + logQueue.size() + " 件");
+                    handleConnectionLoss();
                     break;
                 }
             } catch (Exception e) {
                 batchLogs.forEach(logQueue::offer);
                 AgentLogger.warn("再接続キュー送信中にエラーが発生しました: " + e.getMessage());
+                if (isConnectionError(e)) {
+                    handleConnectionLoss();
+                }
                 break;
             }
 
@@ -425,7 +429,11 @@ public class LogTransmitter {
 
         // 通常の送信処理
         try {
-            return transmitLogsInChunks(logs);
+            boolean sent = transmitLogsInChunks(logs);
+            if (!sent && (!connected || !isConnectionAlive())) {
+                handleConnectionLoss();
+            }
+            return sent;
         } catch (Exception e) {
             AgentLogger.warn("ログ送信中にエラーが発生しました: " + e.getMessage());
 

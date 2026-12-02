@@ -1,0 +1,88 @@
+package com.edamame.agent.network;
+
+import com.edamame.agent.config.AgentConfig;
+import com.edamame.agent.log.LogEntry;
+import org.junit.jupiter.api.Test;
+
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Queue;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class LogTransmitterTest {
+
+    @Test
+    void processQueuedDataShouldEnterReconnectModeWhenReadTimeoutOccurs() throws Exception {
+        AgentConfig config = new AgentConfig("non-existent-config.json");
+        LogTransmitter transmitter = new LogTransmitter(config);
+
+        try (ServerSocket serverSocket = new ServerSocket(0);
+             Socket clientSocket = new Socket("127.0.0.1", serverSocket.getLocalPort());
+             Socket acceptedSocket = serverSocket.accept()) {
+
+            clientSocket.setSoTimeout(200);
+            acceptedSocket.setSoTimeout(200);
+
+            setField(transmitter, "socket", clientSocket);
+            setField(transmitter, "out", new DataOutputStream(clientSocket.getOutputStream()));
+            setField(transmitter, "in", new DataInputStream(clientSocket.getInputStream()));
+            setField(transmitter, "connected", true);
+            setField(transmitter, "authenticated", true);
+            setField(transmitter, "reconnecting", false);
+            setField(transmitter, "lastActivityTime", System.currentTimeMillis());
+
+            Queue<LogEntry> queue = getQueue(transmitter);
+            queue.offer(new LogEntry(
+                "127.0.0.1",
+                "03/Dec/2026:00:00:00 +0900",
+                "GET / HTTP/1.1",
+                200,
+                "123",
+                "-",
+                "JUnit",
+                "/var/log/nginx/access.log",
+                "main-nginx",
+                "nginx",
+                LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME),
+                false
+            ));
+
+            invokePrivate(transmitter, "processQueuedData");
+
+            boolean reconnecting = (boolean) getField(transmitter, "reconnecting");
+            assertTrue(reconnecting, "送信タイムアウト時は再接続モードへ遷移する必要があります");
+        } finally {
+            transmitter.cleanup();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Queue<LogEntry> getQueue(LogTransmitter transmitter) throws Exception {
+        return (Queue<LogEntry>) getField(transmitter, "logQueue");
+    }
+
+    private Object getField(LogTransmitter transmitter, String fieldName) throws Exception {
+        Field field = LogTransmitter.class.getDeclaredField(fieldName);
+        field.setAccessible(true);
+        return field.get(transmitter);
+    }
+
+    private void setField(LogTransmitter transmitter, String fieldName, Object value) throws Exception {
+        Field field = LogTransmitter.class.getDeclaredField(fieldName);
+        field.setAccessible(true);
+        field.set(transmitter, value);
+    }
+
+    private void invokePrivate(LogTransmitter transmitter, String methodName) throws Exception {
+        Method method = LogTransmitter.class.getDeclaredMethod(methodName);
+        method.setAccessible(true);
+        method.invoke(transmitter);
+    }
+}
