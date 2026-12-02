@@ -2,6 +2,18 @@
 
 このプロジェクトの主な変更はこのファイルで管理します。
 
+## [1.1.6] - 2026-12-03
+
+### Added
+- 設定ファイル読み込み時の自己修復機能を追加し、不足項目をデフォルト値で自動補完する処理を実装
+
+### Changed
+- 通信/再送制御設定（`edamame.socketReadTimeoutSeconds`、`logging.reconnectBatchSize`、`logging.reconnectDrainDelayMillis`）を設定テンプレートへ追加
+
+### Fixed
+- 廃止設定項目（`edamame.useSSL` / `logging.logLevel` / `advanced`）を読み込み時に自動削除するよう修正
+- 旧形式 `server.name` の互換読み込みが自己修復後も維持されるよう修正
+
 ## [1.1.5] - 2026-12-03
 
 ### Added
