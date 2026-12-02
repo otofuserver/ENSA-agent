@@ -123,5 +123,11 @@ EOF
 
   chmod 644 "${SERVICE_FILE}"
   systemctl daemon-reload
-  systemctl disable --now edamame-agent.service >/dev/null 2>&1 || true
+  if [ -z "${2:-}" ]; then
+    systemctl disable --now edamame-agent.service >/dev/null 2>&1 || true
+  else
+    if systemctl is-active --quiet edamame-agent.service; then
+      systemctl restart edamame-agent.service >/dev/null 2>&1 || true
+    fi
+  fi
 fi

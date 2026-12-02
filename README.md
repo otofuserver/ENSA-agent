@@ -37,6 +37,7 @@ sudo systemctl enable edamame-agent
 ```
 
 初期状態は停止・無効です。
+（新規インストール時のみ。バージョンアップ時は既存の有効/起動状態を維持し、稼働中なら再起動します）
 
 ### 起動方法（Windows / サービス）
 ```powershell
