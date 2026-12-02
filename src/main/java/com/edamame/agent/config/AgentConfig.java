@@ -3,6 +3,7 @@ package com.edamame.agent.config;
 import com.edamame.agent.util.AgentLogger;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -108,6 +109,12 @@ public class AgentConfig {
 
             String jsonContent = Files.readString(resolvedPath);
             JsonNode root = objectMapper.readTree(jsonContent);
+            if (!(root instanceof ObjectNode rootObject)) {
+                AgentLogger.error("設定ファイルのルート要素はオブジェクトである必要があります: " + resolvedPath);
+                return false;
+            }
+
+            normalizeConfigFile(rootObject, resolvedPath);
 
             loadAgentConfig(root);
             loadEdamameConfig(root);
@@ -222,7 +229,9 @@ public class AgentConfig {
         }
 
         // 旧設定互換: agent.name が無い場合は server.name を利用
-        if ("edamame-agent-default".equals(agentName)) {
+        if ("edamame-agent-default".equals(agentName)
+            || "edamame-agent-01".equals(agentName)
+            || "edamame-agent-windows-01".equals(agentName)) {
             JsonNode serverNode = root.path("server");
             if (!serverNode.isMissingNode()) {
                 String legacyServerName = serverNode.path("name").asText("").trim();
@@ -717,6 +726,78 @@ public class AgentConfig {
 
     private boolean isValidLogOutputType(String outputTypeValue) {
         return "syslog".equals(outputTypeValue) || "file".equals(outputTypeValue) || "both".equals(outputTypeValue);
+    }
+
+    /**
+     * 設定ファイルを自己修復する（不足項目の補完・廃止項目の削除）
+     */
+    private void normalizeConfigFile(ObjectNode currentRoot, Path configFilePath) throws IOException {
+        ObjectNode defaultRoot = (ObjectNode) objectMapper.readTree(
+            isWindowsDefaultProfile() ? buildWindowsDefaultConfig() : buildStandardDefaultConfig()
+        );
+
+        boolean changed = mergeMissingNodes(currentRoot, defaultRoot);
+        changed |= removeDeprecatedNodes(currentRoot);
+
+        if (changed) {
+            String normalizedJson = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(currentRoot);
+            Files.writeString(configFilePath, normalizedJson);
+            AgentLogger.info("設定ファイルを自己修復しました（不足項目の補完/廃止項目の削除）: " + configFilePath);
+        }
+    }
+
+    /**
+     * 既存設定を維持したまま不足項目のみデフォルトで補完する
+     */
+    private boolean mergeMissingNodes(ObjectNode target, ObjectNode defaults) {
+        boolean changed = false;
+        var fields = defaults.fields();
+        while (fields.hasNext()) {
+            Map.Entry<String, JsonNode> entry = fields.next();
+            String key = entry.getKey();
+            JsonNode defaultValue = entry.getValue();
+
+            if (!target.has(key)) {
+                target.set(key, defaultValue.deepCopy());
+                changed = true;
+                continue;
+            }
+
+            JsonNode targetValue = target.get(key);
+            if (targetValue.isObject() && defaultValue.isObject()) {
+                changed |= mergeMissingNodes((ObjectNode) targetValue, (ObjectNode) defaultValue);
+            }
+        }
+        return changed;
+    }
+
+    /**
+     * 廃止済み設定項目を削除する
+     */
+    private boolean removeDeprecatedNodes(ObjectNode root) {
+        boolean changed = false;
+
+        JsonNode edamameNode = root.path("edamame");
+        if (edamameNode.isObject()) {
+            ObjectNode edamameObject = (ObjectNode) edamameNode;
+            if (edamameObject.remove("useSSL") != null) {
+                changed = true;
+            }
+        }
+
+        JsonNode loggingNode = root.path("logging");
+        if (loggingNode.isObject()) {
+            ObjectNode loggingObject = (ObjectNode) loggingNode;
+            if (loggingObject.remove("logLevel") != null) {
+                changed = true;
+            }
+        }
+
+        if (root.remove("advanced") != null) {
+            changed = true;
+        }
+
+        return changed;
     }
 
 }

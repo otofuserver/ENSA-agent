@@ -1,5 +1,7 @@
 package com.edamame.agent.config;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -158,5 +160,48 @@ class AgentConfigTest {
 
         AgentConfig config = new AgentConfig(configFile.toString());
         assertFalse(config.validateConfigFormat());
+    }
+
+    @Test
+    void loadShouldAutoFillMissingAndRemoveDeprecatedSettings() throws IOException {
+        Path configFile = tempDir.resolve("normalize-config.json");
+        Files.writeString(configFile, """
+            {
+              "agent": {
+                "name": "agent-test"
+              },
+              "edamame": {
+                "host": "localhost",
+                "port": 2591,
+                "protocol": "tcp",
+                "apiKey": "CHANGE_ME",
+                "connectionTimeout": 30,
+                "socketKeepAlive": true,
+                "useSSL": false
+              },
+              "logging": {
+                "servers": [
+                  "main-nginx,/var/log/nginx/access.log"
+                ],
+                "logLevel": "debug"
+              },
+              "advanced": {
+                "debugMode": true
+              }
+            }
+            """);
+
+        AgentConfig config = new AgentConfig(configFile.toString());
+        assertTrue(config.load());
+
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode normalized = mapper.readTree(Files.readString(configFile));
+
+        assertTrue(normalized.path("edamame").has("socketReadTimeoutSeconds"));
+        assertTrue(normalized.path("logging").has("outputType"));
+        assertTrue(normalized.path("logging").has("outputPath"));
+        assertFalse(normalized.path("edamame").has("useSSL"));
+        assertFalse(normalized.path("logging").has("logLevel"));
+        assertFalse(normalized.has("advanced"));
     }
 }
