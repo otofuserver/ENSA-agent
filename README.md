@@ -59,6 +59,7 @@ ensaa --service-start
 ※ セキュリティのため、`edamame.apiKey` は必ず `CHANGE_ME` から実運用キーへ変更してから起動してください。
 ※ 既定ログ出力先: Linux `/var/log/Edamame/agent/edamame-agent.log` / Windows `C:\ProgramData\Edamame\agent\edamame-agent.log`
 ※ ログ出力方式は `logging.outputType` で `syslog` / `file` / `both` を選択できます（既定: `both`）。
+※ 通信タイムアウトと再接続キュー送信は `edamame.socketReadTimeoutSeconds`（既定: 60秒）、`logging.reconnectBatchSize`（既定: 10）、`logging.reconnectDrainDelayMillis`（既定: 500ms）で調整できます。
 
 ## コマンド一覧（共通）
 ```bash

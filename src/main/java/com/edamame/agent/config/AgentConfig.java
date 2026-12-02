@@ -54,6 +54,7 @@ public class AgentConfig {
     private String apiKey = "CHANGE_ME";
     private int connectionTimeout = 30;
     private boolean socketKeepAlive = true;
+    private int socketReadTimeoutSeconds = 60;
 
     // サーバー情報
     private String serverName = "default-server";
@@ -65,6 +66,8 @@ public class AgentConfig {
     private int logCollectionInterval = 10;       // 秒
     private String logFormat = "combined";
     private int maxBatchSize = 100;
+    private int reconnectBatchSize = 10;
+    private int reconnectDrainDelayMillis = 500;
     private String logOutputType = "both";
     private String logOutputPath = "";
 
@@ -169,6 +172,21 @@ public class AgentConfig {
                     return false;
                 }
             }
+            JsonNode reconnectBatchSizeNode = root.path("logging").path("reconnectBatchSize");
+            if (!reconnectBatchSizeNode.isMissingNode() && reconnectBatchSizeNode.asInt(0) < 1) {
+                AgentLogger.error("設定書式エラー: logging.reconnectBatchSize は 1 以上で指定してください");
+                return false;
+            }
+            JsonNode reconnectDrainDelayNode = root.path("logging").path("reconnectDrainDelayMillis");
+            if (!reconnectDrainDelayNode.isMissingNode() && reconnectDrainDelayNode.asInt(0) < 50) {
+                AgentLogger.error("設定書式エラー: logging.reconnectDrainDelayMillis は 50 以上で指定してください");
+                return false;
+            }
+            JsonNode socketReadTimeoutNode = root.path("edamame").path("socketReadTimeoutSeconds");
+            if (!socketReadTimeoutNode.isMissingNode() && socketReadTimeoutNode.asInt(0) < 1) {
+                AgentLogger.error("設定書式エラー: edamame.socketReadTimeoutSeconds は 1 以上で指定してください");
+                return false;
+            }
 
             AgentLogger.info("設定ファイル書式チェックに成功しました: " + resolvedPath);
             return true;
@@ -228,6 +246,7 @@ public class AgentConfig {
             apiKey = edamameNode.path("apiKey").asText(apiKey);
             connectionTimeout = edamameNode.path("connectionTimeout").asInt(connectionTimeout);
             socketKeepAlive = edamameNode.path("socketKeepAlive").asBoolean(socketKeepAlive);
+            socketReadTimeoutSeconds = Math.max(1, edamameNode.path("socketReadTimeoutSeconds").asInt(socketReadTimeoutSeconds));
         }
     }
 
@@ -240,6 +259,8 @@ public class AgentConfig {
             logCollectionInterval = loggingNode.path("collectionInterval").asInt(logCollectionInterval);
             logFormat = loggingNode.path("format").asText(logFormat);
             maxBatchSize = loggingNode.path("maxBatchSize").asInt(maxBatchSize);
+            reconnectBatchSize = Math.max(1, loggingNode.path("reconnectBatchSize").asInt(reconnectBatchSize));
+            reconnectDrainDelayMillis = Math.max(50, loggingNode.path("reconnectDrainDelayMillis").asInt(reconnectDrainDelayMillis));
             logOutputType = loggingNode.path("outputType").asText(logOutputType).trim().toLowerCase();
             if (!isValidLogOutputType(logOutputType)) {
                 AgentLogger.warn("logging.outputType が不正なため both を使用します: " + logOutputType);
@@ -556,7 +577,8 @@ public class AgentConfig {
             "apiKey": "CHANGE_ME",
             "description": "Edamame Security Analyzer Container - TCP with API-key payload encryption",
             "connectionTimeout": 30,
-            "socketKeepAlive": true
+            "socketKeepAlive": true,
+            "socketReadTimeoutSeconds": 60
           },
           "logging": {
             "servers": [
@@ -566,6 +588,8 @@ public class AgentConfig {
             "collectionInterval": 10,
             "format": "combined",
             "maxBatchSize": 100,
+            "reconnectBatchSize": 10,
+            "reconnectDrainDelayMillis": 500,
             "outputType": "both",
             "outputPath": "/var/log/Edamame/agent/edamame-agent.log",
             "debugMode": true,
@@ -604,7 +628,8 @@ public class AgentConfig {
             "apiKey": "CHANGE_ME",
             "description": "Edamame Security Analyzer Container - TCP with API-key payload encryption",
             "connectionTimeout": 30,
-            "socketKeepAlive": true
+            "socketKeepAlive": true,
+            "socketReadTimeoutSeconds": 60
           },
           "logging": {
             "servers": [
@@ -614,6 +639,8 @@ public class AgentConfig {
             "collectionInterval": 10,
             "format": "combined",
             "maxBatchSize": 100,
+            "reconnectBatchSize": 10,
+            "reconnectDrainDelayMillis": 500,
             "outputType": "both",
             "outputPath": "C:\\\\ProgramData\\\\Edamame\\\\agent\\\\edamame-agent.log",
             "debugMode": false,
@@ -642,6 +669,7 @@ public class AgentConfig {
     public String getEdamameHost() { return edamameHost; }
     public int getEdamamePort() { return edamamePort; }
     public String getApiKey() { return apiKey; }
+    public int getSocketReadTimeoutSeconds() { return socketReadTimeoutSeconds; }
     
     public String getServerName() { return serverName; }
     
@@ -649,6 +677,8 @@ public class AgentConfig {
     public int getLogCollectionInterval() { return logCollectionInterval; }
     public String getLogFormat() { return logFormat; }
     public int getMaxBatchSize() { return maxBatchSize; }
+    public int getReconnectBatchSize() { return reconnectBatchSize; }
+    public int getReconnectDrainDelayMillis() { return reconnectDrainDelayMillis; }
     public String getLogOutputType() { return logOutputType; }
     public String getLogOutputPath() { return logOutputPath; }
     

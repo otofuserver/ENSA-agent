@@ -30,6 +30,10 @@ class AgentConfigTest {
                 "name": "agent-test",
                 "description": "Agent test"
               },
+              "edamame": {
+                "apiKey": "CHANGE_ME",
+                "socketReadTimeoutSeconds": 75
+              },
               "logging": {
                 "servers": [
                   "# コメント行",
@@ -41,6 +45,8 @@ class AgentConfigTest {
                 "collectionInterval": 15,
                 "format": "combined",
                 "maxBatchSize": 250,
+                "reconnectBatchSize": 8,
+                "reconnectDrainDelayMillis": 900,
                 "outputType": "file",
                 "outputPath": "%s"
               }
@@ -62,6 +68,9 @@ class AgentConfigTest {
         assertEquals("main-nginx", config.getServerNameByLogPath("unknown-path.log"));
         assertEquals(15, config.getLogCollectionInterval());
         assertEquals(250, config.getMaxBatchSize());
+        assertEquals(75, config.getSocketReadTimeoutSeconds());
+        assertEquals(8, config.getReconnectBatchSize());
+        assertEquals(900, config.getReconnectDrainDelayMillis());
         assertEquals("file", config.getLogOutputType());
         assertTrue(config.getLogOutputPath().endsWith("agent.log"));
     }
@@ -119,6 +128,30 @@ class AgentConfigTest {
                   "main-nginx,/var/log/nginx/access.log"
                 ],
                 "outputType": "invalid"
+              }
+            }
+            """);
+
+        AgentConfig config = new AgentConfig(configFile.toString());
+        assertFalse(config.validateConfigFormat());
+    }
+
+    @Test
+    void validateConfigFormatShouldFailWhenSocketReadTimeoutIsInvalid() throws IOException {
+        Path configFile = tempDir.resolve("invalid-timeout.json");
+        Files.writeString(configFile, """
+            {
+              "agent": {
+                "name": "agent-test"
+              },
+              "edamame": {
+                "apiKey": "CHANGE_ME",
+                "socketReadTimeoutSeconds": 0
+              },
+              "logging": {
+                "servers": [
+                  "main-nginx,/var/log/nginx/access.log"
+                ]
               }
             }
             """);

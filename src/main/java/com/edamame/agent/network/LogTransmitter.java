@@ -52,8 +52,8 @@ public class LogTransmitter {
     // ログキューイング機能用の変数
     private final Queue<LogEntry> logQueue = new ConcurrentLinkedQueue<>();
     private static final int MAX_QUEUE_SIZE = 10000; // 最大キューサイズ
-    private static final int SHARED_SEND_BATCH_SIZE = 20; // 通常送信/再接続送信で共通の小分け粒度
-    private static final long RECONNECT_DRAIN_DELAY_MILLIS = 300L; // バッチ間ウェイト
+    private long droppedLogCount = 0;
+    private static final long RETRY_BACKOFF_BASE_MILLIS = 500L;
 
     /**
      * コンストラクタ
@@ -273,7 +273,7 @@ public class LogTransmitter {
             }
 
             if (!logQueue.isEmpty()) {
-                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(RECONNECT_DRAIN_DELAY_MILLIS));
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(config.getReconnectDrainDelayMillis()));
                 if (Thread.currentThread().isInterrupted()) {
                     Thread.currentThread().interrupt();
                     AgentLogger.warn("再接続キュー送信待機が中断されました");
@@ -324,7 +324,10 @@ public class LogTransmitter {
                 // キューが満杯の場合は古いデータを削除
                 logQueue.poll();
                 logQueue.offer(log);
-                AgentLogger.warn("ログキューが満杯のため、古いデータを削除しました");
+                droppedLogCount++;
+                if (droppedLogCount == 1 || droppedLogCount % 100 == 0) {
+                    AgentLogger.warn("ログキューが満杯のため古いデータを削除しました（累計削除件数: " + droppedLogCount + "）");
+                }
             }
         }
         AgentLogger.info(logs.size() + " 件のログをキューに追加しました（キューサイズ: " + logQueue.size() + "）");
@@ -338,7 +341,7 @@ public class LogTransmitter {
             // TCP接続確立
             socket = new Socket();
             socket.setKeepAlive(true);
-            socket.setSoTimeout(30000); // 30秒のタイムアウト
+            socket.setSoTimeout(config.getSocketReadTimeoutSeconds() * 1000);
             socket.connect(new InetSocketAddress(config.getEdamameHost(), config.getEdamamePort()), 30000);
 
             // 最小限の接続安定化待機（100ms）
@@ -491,11 +494,17 @@ public class LogTransmitter {
 
             } catch (Exception e) {
                 AgentLogger.warn("TCP送信エラー (試行 " + attempt + "/" + MAX_RETRY_ATTEMPTS + "): " + e.getMessage());
+                if (e.getMessage() != null && e.getMessage().contains("Read timed out")) {
+                    AgentLogger.warn("送信状態: reconnecting=" + reconnecting + ", connected=" + connected + ", queueSize=" + logQueue.size());
+                }
 
                 // IOエラーの場合は接続をリセット
                 if (isConnectionError(e)) {
                     connected = false;
                     authenticated = false;
+                    if (attempt < MAX_RETRY_ATTEMPTS) {
+                        applyRetryBackoff(attempt);
+                    }
                     if (attempt == MAX_RETRY_ATTEMPTS) {
                         throw e; // 最後の試行で失敗した場合は例外を再スロー
                     }
@@ -939,7 +948,18 @@ public class LogTransmitter {
      * 通常送信/再接続送信で共通使用するバッチサイズを決定
      */
     private int resolveSendBatchSize() {
-        return Math.max(1, Math.min(config.getMaxBatchSize(), SHARED_SEND_BATCH_SIZE));
+        return Math.max(1, Math.min(config.getMaxBatchSize(), config.getReconnectBatchSize()));
+    }
+
+    /**
+     * 接続エラー時の再試行バックオフを適用
+     */
+    private void applyRetryBackoff(int attempt) {
+        long backoffMillis = Math.min(3000L, RETRY_BACKOFF_BASE_MILLIS * attempt);
+        LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(backoffMillis));
+        if (Thread.currentThread().isInterrupted()) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /**

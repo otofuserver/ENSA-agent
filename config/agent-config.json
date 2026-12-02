@@ -10,7 +10,8 @@
     "apiKey": "CHANGE_ME",
     "description": "Edamame Security Analyzer Container - TCP with API-key payload encryption",
     "connectionTimeout": 30,
-    "socketKeepAlive": true
+    "socketKeepAlive": true,
+    "socketReadTimeoutSeconds": 60
   },
   "logging": {
     "servers": [
@@ -20,6 +21,8 @@
     "collectionInterval": 10,
     "format": "combined",
     "maxBatchSize": 100,
+    "reconnectBatchSize": 10,
+    "reconnectDrainDelayMillis": 500,
     "outputType": "both",
     "outputPath": "/var/log/Edamame/agent/edamame-agent.log",
     "debugMode": true,
