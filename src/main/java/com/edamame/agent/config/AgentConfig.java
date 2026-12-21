@@ -751,9 +751,7 @@ public class AgentConfig {
      */
     private boolean mergeMissingNodes(ObjectNode target, ObjectNode defaults) {
         boolean changed = false;
-        var fields = defaults.fields();
-        while (fields.hasNext()) {
-            Map.Entry<String, JsonNode> entry = fields.next();
+        for (Map.Entry<String, JsonNode> entry : defaults.properties()) {
             String key = entry.getKey();
             JsonNode defaultValue = entry.getValue();
 
