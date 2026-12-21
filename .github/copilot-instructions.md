@@ -14,6 +14,8 @@ Linux では systemd サービス運用、Windows ではインストーラー運
 ## 現在の設計方針（重要）
 - バージョンは `build.gradle` の `version` を唯一のソースとする
 - Java 側は `AgentVersion` でバージョン参照する
+- バージョン命名規則は `0.0.0` とし、左桁は Java サポートバージョン変更時、中桁は新規機能を含むアップデート時、右桁は修正のみを含むアップデート時に上げる
+- 左桁が上がると中/右を 0 へリセットし、中桁が上がると右を 0 へリセットする
 - 設定ファイル既定パス:
   - Linux: `/etc/Edamame/agent/agent-config.json`
   - Windows: `C:\ProgramData\Edamame\agent\agent-config.json`
