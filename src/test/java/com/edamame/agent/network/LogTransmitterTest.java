@@ -3,6 +3,7 @@ package com.edamame.agent.network;
 import com.edamame.agent.config.AgentConfig;
 import com.edamame.agent.log.LogEntry;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -10,13 +11,21 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Queue;
+import java.util.concurrent.atomic.AtomicBoolean;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LogTransmitterTest {
+
+    @TempDir
+    Path tempDir;
 
     @Test
     void processQueuedDataShouldEnterReconnectModeWhenReadTimeoutOccurs() throws Exception {
@@ -63,6 +72,51 @@ class LogTransmitterTest {
         }
     }
 
+    @Test
+    void queueShouldDumpAndRequestFatalExitWhenNearLimit() throws Exception {
+        AgentConfig config = new AgentConfig("non-existent-config.json");
+        LogTransmitter transmitter = new LogTransmitter(config, tempDir);
+        try {
+            AtomicBoolean exitRequested = new AtomicBoolean(false);
+            transmitter.setFatalQueueExitHookForTest(() -> exitRequested.set(true));
+
+            int triggerSize = invokePrivateInt(transmitter, "resolveQueueDumpTriggerSize");
+            Queue<LogEntry> queue = getQueue(transmitter);
+            for (int i = 0; i < triggerSize - 1; i++) {
+                queue.offer(buildLogEntry(i));
+            }
+
+            transmitter.transmitLogs(List.of(buildLogEntry(triggerSize)));
+
+            assertTrue(exitRequested.get(), "キューダンプ時は異常終了要求が必要です");
+            List<Path> dumpFiles;
+            try (var stream = Files.list(tempDir)) {
+                dumpFiles = stream.filter(Files::isRegularFile).toList();
+            }
+            assertEquals(1, dumpFiles.size(), "ダンプファイルは1件作成される必要があります");
+            assertEquals(triggerSize, Files.readAllLines(dumpFiles.get(0)).size(), "ダンプ件数はキュー件数と一致する必要があります");
+        } finally {
+            transmitter.cleanup();
+        }
+    }
+
+    private LogEntry buildLogEntry(int index) {
+        return new LogEntry(
+            "127.0.0.1",
+            "03/Dec/2026:00:00:00 +0900",
+            "GET /" + index + " HTTP/1.1",
+            200,
+            "123",
+            "-",
+            "JUnit",
+            "/var/log/nginx/access.log",
+            "main-nginx",
+            "nginx",
+            LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME),
+            false
+        );
+    }
+
     @SuppressWarnings("unchecked")
     private Queue<LogEntry> getQueue(LogTransmitter transmitter) throws Exception {
         return (Queue<LogEntry>) getField(transmitter, "logQueue");
@@ -84,5 +138,11 @@ class LogTransmitterTest {
         Method method = LogTransmitter.class.getDeclaredMethod(methodName);
         method.setAccessible(true);
         method.invoke(transmitter);
+    }
+
+    private int invokePrivateInt(LogTransmitter transmitter, String methodName) throws Exception {
+        Method method = LogTransmitter.class.getDeclaredMethod(methodName);
+        method.setAccessible(true);
+        return (int) method.invoke(transmitter);
     }
 }

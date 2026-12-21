@@ -191,6 +191,8 @@ public class EdamameAgent {
                 } else {
                     AgentLogger.warn("ログ転送に失敗しました");
                 }
+            } else {
+                transmitter.transmitDumpLogsIfPossible();
             }
         } catch (Exception e) {
             AgentLogger.error("ログ収集・転送中にエラーが発生しました: " + e.getMessage());

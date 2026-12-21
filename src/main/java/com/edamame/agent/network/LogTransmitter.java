@@ -11,9 +11,16 @@ import static com.edamame.agent.network.TcpProtocolConstants.*;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
 import java.security.GeneralSecurityException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.LockSupport;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -52,8 +59,17 @@ public class LogTransmitter {
     // ログキューイング機能用の変数
     private final Queue<LogEntry> logQueue = new ConcurrentLinkedQueue<>();
     private static final int MAX_QUEUE_SIZE = 10000; // 最大キューサイズ
-    private long droppedLogCount = 0;
+    private static final int QUEUE_DUMP_REPLAY_BATCH_SIZE = 10;
+    private static final String QUEUE_DUMP_DIRECTORY_NAME = "queue-dumps";
+    private static final String QUEUE_DUMP_FILE_PREFIX = "queue-dump-";
+    private static final String QUEUE_DUMP_FILE_EXTENSION = ".ndjson";
+    private static final int FATAL_EXIT_CODE_QUEUE_DUMP = 2;
+    private static final DateTimeFormatter DUMP_FILE_TIMESTAMP_FORMATTER =
+        DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS");
     private static final long RETRY_BACKOFF_BASE_MILLIS = 500L;
+    private final Path queueDumpDirectory;
+    private final AtomicBoolean fatalQueueDumpTriggered = new AtomicBoolean(false);
+    private Runnable fatalQueueExitHook = () -> System.exit(FATAL_EXIT_CODE_QUEUE_DUMP);
 
     /**
      * コンストラクタ
@@ -61,11 +77,23 @@ public class LogTransmitter {
      * @param config エージェント設定
      */
     public LogTransmitter(AgentConfig config) {
+        this(config, null);
+    }
+
+    /**
+     * コンストラクタ（テスト用オーバーロード）
+     *
+     * @param config エージェント設定
+     * @param queueDumpDirectoryOverride キューダンプディレクトリ（null時は自動解決）
+     */
+    LogTransmitter(AgentConfig config, Path queueDumpDirectoryOverride) {
         this.config = config;
         this.objectMapper = new ObjectMapper();
         // LocalDateTimeの処理設定
         this.objectMapper.findAndRegisterModules();
         this.objectMapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        this.queueDumpDirectory = resolveQueueDumpDirectory(queueDumpDirectoryOverride);
+        initializeQueueDumpDirectory();
 
         AgentLogger.debug("TCP LogTransmitterを初期化しました: " +
             config.getEdamameHost() + ":" + config.getEdamamePort());
@@ -317,20 +345,136 @@ public class LogTransmitter {
      * ログをキューに追加
      */
     private void queueLogs(List<LogEntry> logs) {
+        int queueDumpTriggerSize = resolveQueueDumpTriggerSize();
         for (LogEntry log : logs) {
-            if (logQueue.size() < MAX_QUEUE_SIZE) {
-                logQueue.offer(log);
-            } else {
-                // キューが満杯の場合は古いデータを削除
-                logQueue.poll();
-                logQueue.offer(log);
-                droppedLogCount++;
-                if (droppedLogCount == 1 || droppedLogCount % 100 == 0) {
-                    AgentLogger.warn("ログキューが満杯のため古いデータを削除しました（累計削除件数: " + droppedLogCount + "）");
-                }
+            logQueue.offer(log);
+            if (logQueue.size() >= queueDumpTriggerSize) {
+                dumpQueueAndExit("未送信キューが上限寸前に到達しました");
+                return;
             }
         }
         AgentLogger.info(logs.size() + " 件のログをキューに追加しました（キューサイズ: " + logQueue.size() + "）");
+    }
+
+    /**
+     * キュー内容をダンプして異常終了する
+     */
+    private void dumpQueueAndExit(String reason) {
+        if (!fatalQueueDumpTriggered.compareAndSet(false, true)) {
+            return;
+        }
+
+        try {
+            initializeQueueDumpDirectory();
+            Path dumpFile = createQueueDumpFilePath();
+            List<String> dumpLines = new ArrayList<>(logQueue.size());
+            for (LogEntry entry : logQueue) {
+                dumpLines.add(objectMapper.writeValueAsString(entry));
+            }
+            Files.write(
+                dumpFile,
+                dumpLines,
+                StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE_NEW,
+                StandardOpenOption.WRITE
+            );
+            AgentLogger.error(reason + "。ダンプを作成しました: " + dumpFile + "（件数: " + dumpLines.size() + "）");
+        } catch (Exception e) {
+            AgentLogger.error("未送信キューのダンプ作成に失敗しました: " + e.getMessage(), e);
+        }
+
+        AgentLogger.error("キューダンプ作成後に異常終了します (exitCode=" + FATAL_EXIT_CODE_QUEUE_DUMP + ")");
+        fatalQueueExitHook.run();
+    }
+
+    /**
+     * ダンプファイルを保存するディレクトリを初期化する
+     */
+    private void initializeQueueDumpDirectory() {
+        try {
+            Files.createDirectories(queueDumpDirectory);
+        } catch (IOException e) {
+            AgentLogger.error("キューダンプディレクトリの作成に失敗しました: " + queueDumpDirectory + ", " + e.getMessage());
+        }
+    }
+
+    /**
+     * もっとも古いダンプファイルを取得する
+     */
+    private Path findOldestDumpFile() throws IOException {
+        if (!Files.isDirectory(queueDumpDirectory)) {
+            return null;
+        }
+        try (var stream = Files.list(queueDumpDirectory)) {
+            return stream
+                .filter(path -> Files.isRegularFile(path))
+                .filter(path -> {
+                    String fileName = path.getFileName().toString();
+                    return fileName.startsWith(QUEUE_DUMP_FILE_PREFIX) && fileName.endsWith(QUEUE_DUMP_FILE_EXTENSION);
+                })
+                .sorted()
+                .findFirst()
+                .orElse(null);
+        }
+    }
+
+    private Path createQueueDumpFilePath() {
+        String timestamp = LocalDateTime.now().format(DUMP_FILE_TIMESTAMP_FORMATTER);
+        String uniqueSuffix = UUID.randomUUID().toString().replace("-", "");
+        String fileName = QUEUE_DUMP_FILE_PREFIX + timestamp + "-" + uniqueSuffix + QUEUE_DUMP_FILE_EXTENSION;
+        return queueDumpDirectory.resolve(fileName);
+    }
+
+    /**
+     * ダンプ作成を開始するキュー件数（上限の95%）を返す
+     */
+    private int resolveQueueDumpTriggerSize() {
+        return Math.max(1, (int) Math.ceil(MAX_QUEUE_SIZE * 0.95d));
+    }
+
+    private Path resolveQueueDumpDirectory(Path queueDumpDirectoryOverride) {
+        if (queueDumpDirectoryOverride != null) {
+            return queueDumpDirectoryOverride.toAbsolutePath().normalize();
+        }
+        return resolveExecutableDirectory().resolve(QUEUE_DUMP_DIRECTORY_NAME).toAbsolutePath().normalize();
+    }
+
+    private Path resolveExecutableDirectory() {
+        try {
+            Path javaHome = Paths.get(System.getProperty("java.home", ".")).toAbsolutePath().normalize();
+            if (javaHome.getFileName() != null
+                && "runtime".equalsIgnoreCase(javaHome.getFileName().toString())
+                && javaHome.getParent() != null) {
+                return javaHome.getParent();
+            }
+        } catch (Exception e) {
+            AgentLogger.debug("実行ファイルディレクトリ推定に失敗しました(java.home): " + e.getMessage());
+        }
+
+        try {
+            URI locationUri = LogTransmitter.class.getProtectionDomain().getCodeSource().getLocation().toURI();
+            Path locationPath = Paths.get(locationUri).toAbsolutePath().normalize();
+            if (Files.isRegularFile(locationPath)) {
+                Path parent = locationPath.getParent();
+                if (parent != null) {
+                    return parent;
+                }
+            }
+            if (Files.isDirectory(locationPath)) {
+                return locationPath;
+            }
+        } catch (Exception e) {
+            AgentLogger.debug("実行ファイルディレクトリ推定に失敗しました(codeSource): " + e.getMessage());
+        }
+
+        return Paths.get(System.getProperty("user.dir", ".")).toAbsolutePath().normalize();
+    }
+
+    /**
+     * テスト用: 異常終了フックを差し替える
+     */
+    void setFatalQueueExitHookForTest(Runnable hook) {
+        this.fatalQueueExitHook = (hook == null) ? () -> System.exit(FATAL_EXIT_CODE_QUEUE_DUMP) : hook;
     }
 
     /**
@@ -435,6 +579,8 @@ public class LogTransmitter {
             boolean sent = transmitLogsInChunks(logs);
             if (!sent && (!connected || !isConnectionAlive())) {
                 handleConnectionLoss();
+            } else if (sent) {
+                transmitDumpLogsIfPossible();
             }
             return sent;
         } catch (Exception e) {
@@ -449,6 +595,72 @@ public class LogTransmitter {
             }
 
             return false;
+        }
+    }
+
+    /**
+     * ダンプファイルのログを少量ずつ送信する
+     */
+    public synchronized void transmitDumpLogsIfPossible() {
+        if (reconnecting || !connected) {
+            return;
+        }
+
+        try {
+            Path dumpFile = findOldestDumpFile();
+            if (dumpFile == null) {
+                return;
+            }
+
+            List<String> allLines = Files.readAllLines(dumpFile, StandardCharsets.UTF_8);
+            if (allLines.isEmpty()) {
+                Files.deleteIfExists(dumpFile);
+                AgentLogger.info("空のダンプファイルを削除しました: " + dumpFile.getFileName());
+                return;
+            }
+
+            int batchSize = Math.min(QUEUE_DUMP_REPLAY_BATCH_SIZE, allLines.size());
+            List<LogEntry> batch = new ArrayList<>(batchSize);
+            for (int i = 0; i < batchSize; i++) {
+                batch.add(objectMapper.readValue(allLines.get(i), LogEntry.class));
+            }
+
+            boolean sent;
+            try {
+                sent = transmitLogsInternal(batch);
+            } catch (Exception e) {
+                AgentLogger.warn("ダンプファイル送信中にエラーが発生しました: " + e.getMessage());
+                if (isConnectionError(e)) {
+                    handleConnectionLoss();
+                }
+                return;
+            }
+
+            if (!sent) {
+                AgentLogger.warn("ダンプファイル送信に失敗しました: " + dumpFile.getFileName());
+                if (!connected || !isConnectionAlive()) {
+                    handleConnectionLoss();
+                }
+                return;
+            }
+
+            List<String> remainingLines = allLines.subList(batchSize, allLines.size());
+            if (remainingLines.isEmpty()) {
+                Files.deleteIfExists(dumpFile);
+                AgentLogger.info("ダンプファイルの送信が完了したため削除しました: " + dumpFile.getFileName());
+                return;
+            }
+
+            Files.write(
+                dumpFile,
+                remainingLines,
+                StandardCharsets.UTF_8,
+                StandardOpenOption.TRUNCATE_EXISTING,
+                StandardOpenOption.WRITE
+            );
+            AgentLogger.info("ダンプファイル送信: " + batchSize + " 件送信、残り " + remainingLines.size() + " 件 (" + dumpFile.getFileName() + ")");
+        } catch (IOException e) {
+            AgentLogger.warn("ダンプファイル入出力中にエラーが発生しました: " + e.getMessage());
         }
     }
 

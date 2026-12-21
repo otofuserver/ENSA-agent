@@ -61,6 +61,7 @@ ensaa --service-start
 ※ 既定ログ出力先: Linux `/var/log/Edamame/agent/edamame-agent.log` / Windows `C:\ProgramData\Edamame\agent\edamame-agent.log`
 ※ ログ出力方式は `logging.outputType` で `syslog` / `file` / `both` を選択できます（既定: `both`）。
 ※ 通信タイムアウトと再接続キュー送信は `edamame.socketReadTimeoutSeconds`（既定: 60秒）、`logging.reconnectBatchSize`（既定: 10）、`logging.reconnectDrainDelayMillis`（既定: 500ms）で調整できます。
+※ 未送信キューが 95%（9,500件）に到達すると、実行ファイルと同じ場所の `queue-dumps` フォルダへダンプファイルを出力して異常終了します（終了コード: 2）。通信復旧後は新規ログ送信を優先しつつダンプを少量ずつ再送し、完了したダンプは自動削除します。
 ※ 起動時に設定ファイルを自己修復し、不足項目は既定値で補完、廃止項目（`edamame.useSSL` / `logging.logLevel` / `advanced`）は自動削除します。
 
 ## コマンド一覧（共通）
