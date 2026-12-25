@@ -69,7 +69,7 @@ public class LogTransmitter {
     private static final long RETRY_BACKOFF_BASE_MILLIS = 500L;
     private final Path queueDumpDirectory;
     private final AtomicBoolean fatalQueueDumpTriggered = new AtomicBoolean(false);
-    private Runnable fatalQueueExitHook = () -> System.exit(FATAL_EXIT_CODE_QUEUE_DUMP);
+    private Runnable fatalQueueExitHook = this::haltProcessForQueueDump;
 
     /**
      * コンストラクタ
@@ -364,10 +364,25 @@ public class LogTransmitter {
             return;
         }
 
+        dumpQueuedLogs(reason, false, "ERROR");
+
+        AgentLogger.error("キューダンプ作成後に異常終了します (exitCode=" + FATAL_EXIT_CODE_QUEUE_DUMP + ")");
+        fatalQueueExitHook.run();
+    }
+
+    /**
+     * キュー内容をダンプファイルへ保存する
+     */
+    private int dumpQueuedLogs(String reason, boolean clearQueueAfterDump, String logLevel) {
+        int queueSize = logQueue.size();
+        if (queueSize == 0) {
+            return 0;
+        }
+
         try {
             initializeQueueDumpDirectory();
             Path dumpFile = createQueueDumpFilePath();
-            List<String> dumpLines = new ArrayList<>(logQueue.size());
+            List<String> dumpLines = new ArrayList<>(queueSize);
             for (LogEntry entry : logQueue) {
                 dumpLines.add(objectMapper.writeValueAsString(entry));
             }
@@ -378,13 +393,25 @@ public class LogTransmitter {
                 StandardOpenOption.CREATE_NEW,
                 StandardOpenOption.WRITE
             );
-            AgentLogger.error(reason + "。ダンプを作成しました: " + dumpFile + "（件数: " + dumpLines.size() + "）");
+            if (clearQueueAfterDump) {
+                logQueue.clear();
+            }
+            logWithLevel(logLevel, reason + "。ダンプを作成しました: " + dumpFile + "（件数: " + dumpLines.size() + "）");
+            return dumpLines.size();
         } catch (Exception e) {
             AgentLogger.error("未送信キューのダンプ作成に失敗しました: " + e.getMessage(), e);
+            return -1;
         }
+    }
 
-        AgentLogger.error("キューダンプ作成後に異常終了します (exitCode=" + FATAL_EXIT_CODE_QUEUE_DUMP + ")");
-        fatalQueueExitHook.run();
+    private void logWithLevel(String level, String message) {
+        if ("ERROR".equalsIgnoreCase(level)) {
+            AgentLogger.error(message);
+        } else if ("WARN".equalsIgnoreCase(level)) {
+            AgentLogger.warn(message);
+        } else {
+            AgentLogger.info(message);
+        }
     }
 
     /**
@@ -474,7 +501,14 @@ public class LogTransmitter {
      * テスト用: 異常終了フックを差し替える
      */
     void setFatalQueueExitHookForTest(Runnable hook) {
-        this.fatalQueueExitHook = (hook == null) ? () -> System.exit(FATAL_EXIT_CODE_QUEUE_DUMP) : hook;
+        this.fatalQueueExitHook = (hook == null) ? this::haltProcessForQueueDump : hook;
+    }
+
+    /**
+     * キューダンプ時はロック競合を避けるため即時停止する
+     */
+    private void haltProcessForQueueDump() {
+        Runtime.getRuntime().halt(FATAL_EXIT_CODE_QUEUE_DUMP);
     }
 
     /**
@@ -1227,12 +1261,17 @@ public class LogTransmitter {
         // TCP接続を切断
         disconnect();
 
-        // キューをクリア
         int logQueueSize = logQueue.size();
-        logQueue.clear();
-
         if (logQueueSize > 0) {
-            AgentLogger.warn("クリーンアップ時に " + logQueueSize + " 件のログがキューに残っていました");
+            if (fatalQueueDumpTriggered.get()) {
+                AgentLogger.warn("クリーンアップ時に " + logQueueSize + " 件のログが残存していましたが、既にダンプ済みのため再ダンプしません");
+                logQueue.clear();
+            } else {
+                int dumped = dumpQueuedLogs("クリーンアップ時に未送信キューを検出しました", true, "WARN");
+                if (dumped < 0) {
+                    AgentLogger.warn("クリーンアップ時のダンプ保存に失敗したため、未送信ログが消失する可能性があります");
+                }
+            }
         }
 
         AgentLogger.info("LogTransmitterのクリーンアップが完了しました");

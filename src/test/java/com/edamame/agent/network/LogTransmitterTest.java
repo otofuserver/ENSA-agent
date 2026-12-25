@@ -100,6 +100,29 @@ class LogTransmitterTest {
         }
     }
 
+    @Test
+    void cleanupShouldDumpRemainingQueuedLogs() throws Exception {
+        AgentConfig config = new AgentConfig("non-existent-config.json");
+        LogTransmitter transmitter = new LogTransmitter(config, tempDir);
+        try {
+            Queue<LogEntry> queue = getQueue(transmitter);
+            queue.offer(buildLogEntry(1));
+            queue.offer(buildLogEntry(2));
+
+            transmitter.cleanup();
+
+            List<Path> dumpFiles;
+            try (var stream = Files.list(tempDir)) {
+                dumpFiles = stream.filter(Files::isRegularFile).toList();
+            }
+            assertEquals(1, dumpFiles.size(), "クリーンアップ時は未送信キューをダンプする必要があります");
+            assertEquals(2, Files.readAllLines(dumpFiles.get(0)).size(), "ダンプ件数はキュー件数と一致する必要があります");
+        } finally {
+            // cleanup実施済みでも安全に再呼び出しできることを確認するため再度実行
+            transmitter.cleanup();
+        }
+    }
+
     private LogEntry buildLogEntry(int index) {
         return new LogEntry(
             "127.0.0.1",
