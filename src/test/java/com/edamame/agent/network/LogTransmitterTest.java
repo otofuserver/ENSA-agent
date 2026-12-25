@@ -123,6 +123,22 @@ class LogTransmitterTest {
         }
     }
 
+    @Test
+    void readDumpLogEntryShouldIgnoreUnknownFields() throws Exception {
+        AgentConfig config = new AgentConfig("non-existent-config.json");
+        LogTransmitter transmitter = new LogTransmitter(config, tempDir);
+        try {
+            String dumpLine = """
+                {"clientIp":"127.0.0.1","timestamp":"03/Dec/2026:00:00:00 +0900","request":"GET /legacy HTTP/1.1","statusCode":200,"responseSize":"123","referer":"-","userAgent":"JUnit","sourcePath":"/var/log/nginx/access.log","serverName":"main-nginx","logTag":"nginx","collectedAt":"2026-12-03T00:00:00","blockedByModSec":false,"httpMethod":"GET"}
+                """;
+
+            LogEntry entry = (LogEntry) invokePrivateWithArg(transmitter, "readDumpLogEntry", String.class, dumpLine);
+            assertEquals("GET /legacy HTTP/1.1", entry.request(), "未知プロパティを含むダンプでもLogEntry復元に成功する必要があります");
+        } finally {
+            transmitter.cleanup();
+        }
+    }
+
     private LogEntry buildLogEntry(int index) {
         return new LogEntry(
             "127.0.0.1",
@@ -167,5 +183,11 @@ class LogTransmitterTest {
         Method method = LogTransmitter.class.getDeclaredMethod(methodName);
         method.setAccessible(true);
         return (int) method.invoke(transmitter);
+    }
+
+    private Object invokePrivateWithArg(LogTransmitter transmitter, String methodName, Class<?> argType, Object argValue) throws Exception {
+        Method method = LogTransmitter.class.getDeclaredMethod(methodName, argType);
+        method.setAccessible(true);
+        return method.invoke(transmitter, argValue);
     }
 }

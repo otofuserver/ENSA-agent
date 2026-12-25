@@ -4,7 +4,9 @@ import com.edamame.agent.config.AgentConfig;
 import com.edamame.agent.log.LogEntry;
 import com.edamame.agent.util.AgentLogger;
 import com.edamame.agent.util.AgentVersion;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectReader;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import static com.edamame.agent.network.TcpProtocolConstants.*;
 
@@ -39,6 +41,7 @@ public class LogTransmitter {
 
     private final AgentConfig config;
     private final ObjectMapper objectMapper;
+    private final ObjectReader dumpLogEntryReader;
     private final ReentrantLock connectionLock = new ReentrantLock(); // 排他制御用ロック
     
     private Socket socket;
@@ -92,6 +95,8 @@ public class LogTransmitter {
         // LocalDateTimeの処理設定
         this.objectMapper.findAndRegisterModules();
         this.objectMapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        this.dumpLogEntryReader = this.objectMapper.readerFor(LogEntry.class)
+            .without(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         this.queueDumpDirectory = resolveQueueDumpDirectory(queueDumpDirectoryOverride);
         initializeQueueDumpDirectory();
 
@@ -656,7 +661,7 @@ public class LogTransmitter {
             int batchSize = Math.min(QUEUE_DUMP_REPLAY_BATCH_SIZE, allLines.size());
             List<LogEntry> batch = new ArrayList<>(batchSize);
             for (int i = 0; i < batchSize; i++) {
-                batch.add(objectMapper.readValue(allLines.get(i), LogEntry.class));
+                batch.add(readDumpLogEntry(allLines.get(i)));
             }
 
             boolean sent;
@@ -696,6 +701,13 @@ public class LogTransmitter {
         } catch (IOException e) {
             AgentLogger.warn("ダンプファイル入出力中にエラーが発生しました: " + e.getMessage());
         }
+    }
+
+    /**
+     * ダンプ行を後方互換モードで復元する
+     */
+    private LogEntry readDumpLogEntry(String dumpLine) throws IOException {
+        return dumpLogEntryReader.readValue(dumpLine);
     }
 
     /**
